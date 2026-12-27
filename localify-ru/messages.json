@@ -1,0 +1,51 @@
+{
+    "GakumasHookMain.kt": {
+        "Updating files failed: ${e.message}": "Не удалось обновить файлы. ${e.message}",
+        "Translations installed: $version": "Установлен перевод $version",
+        "Translation update failed: ${e.message}": "Не удалось обновить перевод. ${e.message}",
+        "Textures installed: $it": "Установлены текстуры $it",
+        "Texture update failed: ${e.message}": "Не удалось обновить текстуры. ${e.message}"
+    },
+    "MainActivity.kt": {
+        "保存失败: ${e.message}": "Не удалось сохранить настройки. ${e.message}",
+        "TestMode: ${!origDbg}": "Режим разработчика — ${!origDbg}"
+    },
+    "ActivityExtends.kt": {
+        "配置读取失败: $e": "Не удалось загрузить настройки. $e",
+        "无法读取设置: $it": "Не удалось прочитать настройки. $it",
+        "游戏内设置同步不可用": "Синхронизация настроек с игрой недоступна"
+    },
+    "ui/game_attach/InitProgressUI.kt": {
+        "Initializing": "Инициализация…",
+        "Finished": "Готово"
+    },
+    "ui/pages/MainPage.kt": {
+        "Gakumas Localify ${versionInfo[0]}": "Gakumas Localify RU ${versionInfo[0]}"
+    },
+    "ui/pages/subPages/HomePage.kt": {
+        "QualityLevel (1/1/2/3/5)": "Качество графики (1/1/2/3/5)",
+        "VolumeIndex (0/1/2/3/4)": "Постобработка (0/1/2/3/4)",
+        "MaxBufferPixel (1024/1440/2538/3384/8190)": "Буфер в пикселях (1024/1440/2538/3384/8190)",
+        "ReflectionLevel (0~5)": "Качество отражений (0–5)",
+        "LOD Level (0~5)": "Детализация моделей (0–5)"
+    },
+    "ui/pages/PatchPage.kt": {
+        "Patcher Logs": "Журнал патчера",
+        "Gakumas Localify Patcher": "Патчер Gakumas Localify RU",
+        "LSPatch version: ${LSPConfig.instance.VERSION_NAME} (${LSPConfig.instance.VERSION_CODE})": "LSPatch ${LSPConfig.instance.VERSION_NAME} (${LSPConfig.instance.VERSION_CODE})",
+        "Framework version: ${LSPConfig.instance.CORE_VERSION_NAME} (${LSPConfig.instance.CORE_VERSION_CODE}), API ${LSPConfig.instance.API_CODE}": "Фреймворк ${LSPConfig.instance.CORE_VERSION_NAME} (${LSPConfig.instance.CORE_VERSION_CODE}), API ${LSPConfig.instance.API_CODE}"
+    },
+    "PatchActivity.kt": {
+        "Permission Request Failed.": "Не удалось запросить разрешение.",
+        "Patch error: ${e.message}": "Ошибка при применении патча. ${e.message}",
+        "Patch exception: ${e.message}": "Не удалось применить патч. ${e.message}",
+        "Save files failed.": "Не удалось сохранить файлы.",
+        "Shizuku Not Ready.": "Сервис Shizuku не готов.",
+        "Done.": "Готово."
+    },
+    "mainUtils/RemoteAPIFilesChecker.kt": {
+        "No ZIP in release": "В релизе нет ZIP-архива",
+        "Invalid release tag": "Некорректный тег релиза",
+        "Response body is null": "Сервер вернул пустой ответ"
+    }
+}

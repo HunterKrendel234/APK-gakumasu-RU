@@ -34,25 +34,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # 1. Клонируем исходники плагина через Git (обходит блокировку веб-ссылок Gitea)
-          # и читаем реальную версию напрямую из localify-source/app/build.gradle
-          rm -rf localify-source
-          git clone --depth 1 https://git.chinosk6.cn/chinosk/gkms-local.git localify-source
-          PLUGIN_TAG=$(sed -n 's/.*versionName[[:space:]]*"\([^"]*\)".*/\1/p' localify-source/app/build.gradle | head -n 1)
-
-          if [ -z "$PLUGIN_TAG" ] || [ "$PLUGIN_TAG" = "null" ]; then
-            PLUGIN_TAG=$(git -C localify-source rev-parse --short HEAD || echo "v3.6.1")
-          fi
+          set -euo pipefail
           PLUGIN_HTML_URL="https://git.chinosk6.cn/chinosk/gkms-local"
+          for attempt in 1 2 3; do
+            if timeout 90s git clone --depth 1 "$PLUGIN_HTML_URL.git" localify-source; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              echo "::error::Failed to clone Localify after three attempts"
+              exit 1
+            fi
+            echo "::warning::Localify clone failed (attempt $attempt), retrying"
+            rm -rf localify-source
+            sleep "$((attempt * 5))"
+          done
+          PLUGIN_TAG=$(sed -n 's/.*versionName[[:space:]]*"\([^"]*\)".*/\1/p' localify-source/app/build.gradle)
+          [[ "$PLUGIN_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Invalid Localify version"; exit 1; }
 
-          # 2. Получаем релиз HunterKrendel234/Gakumas-Translation-Data-RU
-          TRANS_JSON=$(curl -sL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/HunterKrendel234/Gakumas-Translation-Data-RU/releases/latest)
-          TRANS_TAG=$(echo "$TRANS_JSON" | jq -r '.tag_name // "v1.0.0"')
-          TRANS_HTML_URL=$(echo "$TRANS_JSON" | jq -r '.html_url // "https://github.com/HunterKrendel234/Gakumas-Translation-Data-RU"')
-          TRANS_URL=$(echo "$TRANS_JSON" | jq -r '[.assets[]? | select(.name | endswith(".zip")) | .browser_download_url] | first // empty')
-          if [ -z "$TRANS_URL" ] || [ "$TRANS_URL" = "null" ]; then
-            TRANS_URL=$(echo "$TRANS_JSON" | jq -r '.zipball_url // "https://github.com/HunterKrendel234/Gakumas-Translation-Data-RU/archive/refs/heads/main.zip"')
-          fi
+          TRANS_JSON=$(curl -fsSL --retry 3 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/HunterKrendel234/Gakumas-Translation-Data-RU/releases/latest)
+          TRANS_TAG=$(jq -er '.tag_name' <<< "$TRANS_JSON")
+          [[ "$TRANS_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Invalid RU release tag"; exit 1; }
+          TRANS_HTML_URL=$(jq -er '.html_url' <<< "$TRANS_JSON")
+          TRANS_URL=$(jq -er 'first(.assets[] | select(.name | endswith(".zip")) | .browser_download_url)' <<< "$TRANS_JSON")
 
           echo "Plugin Tag: $PLUGIN_TAG"
           echo "Translation Tag: $TRANS_TAG"
@@ -62,34 +66,6 @@ jobs:
           echo "trans_tag=$TRANS_TAG" >> $GITHUB_OUTPUT
           echo "trans_url=$TRANS_URL" >> $GITHUB_OUTPUT
           echo "trans_html_url=$TRANS_HTML_URL" >> $GITHUB_OUTPUT
-
-      - name: Download Tools (apkeep, APKEditor, LSPatch)
-        run: |
-          mkdir -p tools
-          
-          # 1. apkeep
-          wget -q https://github.com/EFForg/apkeep/releases/latest/download/apkeep-x86_64-unknown-linux-musl -O tools/apkeep || \
-          wget -q https://github.com/EFForg/apkeep/releases/latest/download/apkeep-x86_64-unknown-linux-gnu -O tools/apkeep
-          chmod +x tools/apkeep
-
-          # 2. APKEditor: follow Kajaqq/gaku-patcher and use the current release.
-          APKEDITOR_URL=$(curl -fsSL https://api.github.com/repos/REAndroid/APKEditor/releases/latest | jq -r '[.assets[]? | select(.name | ascii_downcase | endswith(".jar")) | .browser_download_url] | first // empty')
-          if [ -z "$APKEDITOR_URL" ] || [ "$APKEDITOR_URL" = "null" ]; then
-            echo "::error::Could not find the latest APKEditor JAR release asset."
-            exit 1
-          fi
-          wget -q "$APKEDITOR_URL" -O tools/APKEditor.jar
-
-          # 3. LSPatch: pin the verified stable CLI so option names/output layout do not drift.
-          LSPATCH_URL="https://github.com/JingMatrix/LSPatch/releases/download/v1.2/lspatch-v1.2-487-release.jar"
-          curl -fL --retry 3 --retry-delay 2 "$LSPATCH_URL" -o tools/lspatch.jar
-          echo "d238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92bd9c5da2165  tools/lspatch.jar" | sha256sum -c -
-          if ! java -jar tools/lspatch.jar --help 2>&1 | grep -q -- '--extract-libs'; then
-            echo "::error::Pinned LSPatch CLI does not expose --extract-libs; refusing to build an APK with unverified native-library packaging."
-            exit 1
-          fi
-
-          ls -lh tools/
 
       - name: Check Google Play Game Version
         id: gplay
@@ -180,7 +156,7 @@ jobs:
           CLEAN_PLUGIN=$(echo "${{ steps.check_upstreams.outputs.plugin_tag }}" | tr -cd 'a-zA-Z0-9._-')
           CLEAN_TRANS=$(echo "${{ steps.check_upstreams.outputs.trans_tag }}" | tr -cd 'a-zA-Z0-9._-')
 
-          COMBINED_TAG="g${CLEAN_GAME}_p${CLEAN_PLUGIN}_ru${CLEAN_TRANS}_cfg9"
+          COMBINED_TAG="g${CLEAN_GAME}_p${CLEAN_PLUGIN}_ru${CLEAN_TRANS}_cfg10"
           echo "combined_tag=$COMBINED_TAG" >> $GITHUB_OUTPUT
           echo "clean_game=$CLEAN_GAME" >> $GITHUB_OUTPUT
           echo "clean_plugin=$CLEAN_PLUGIN" >> $GITHUB_OUTPUT
@@ -225,7 +201,10 @@ jobs:
               CHANGES="${CHANGES}🇷🇺 **Обновился русский перевод:** \`${OLD_TRANS:-?}\` ➔ \`${CLEAN_TRANS}\`\n"
             fi
 
-            if [ -z "$CHANGES" ]; then
+            if [[ "$LAST_TAG" != *_cfg10 ]]; then
+              CHANGES="${CHANGES}🛠️ **Исправлен встроенный русский перевод и обновлён интерфейс Localify.**\n"
+              DOWNLOAD_GUIDE="📥 Установите поверх старых версий оба файла — \`Gakumas-Localify-RU.apk\` и \`Gakumas-RU-${CLEAN_GAME}.apk\`. Полностью закройте игру и запустите её через Localify."
+            elif [ -z "$CHANGES" ]; then
               CHANGES="🔄 **Принудительная пересборка APK** (обновление конфигурации сборки)\n"
               DOWNLOAD_GUIDE="📥 **Что нужно скачать при обновлении:** рекомендуется установить поверх **ОБА файла** - и **\`Gakumas-Localify-RU.apk\`**, и **\`Gakumas-RU-${CLEAN_GAME}.apk\`**."
             elif [ "$PLUGIN_CHANGED" = true ] && [ "$GAME_CHANGED" = true ]; then
@@ -270,19 +249,19 @@ jobs:
 
           if [[ -s "$APK" ]]; then
             BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-            if BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK" 2>&1)"; then
+            if BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK" 2>&1)" && ENTRIES=$(unzip -Z1 "$APK"); then
               APK_PACKAGE="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$BADGING" | head -n 1)"
               APK_VERSION="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$BADGING" | head -n 1)"
               if [[ "$APK_PACKAGE" == "com.bandainamcoent.idolmaster_gakuen" && "$APK_VERSION" == "$GAME_VER" ]] && \
-                 unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libmain.so' && \
-                 unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libil2cpp.so'; then
+                 grep -Fxq 'lib/arm64-v8a/libmain.so' <<< "$ENTRIES" && \
+                 grep -Fxq 'lib/arm64-v8a/libil2cpp.so' <<< "$ENTRIES"; then
                 VALID=true
                 REASON="package, version, and required Unity libraries match"
               else
                 REASON="cached APK metadata/version/native libraries do not match the current game"
               fi
             else
-              REASON="cached APK could not be parsed by aapt"
+              REASON="cached APK could not be parsed by aapt or unzip"
             fi
           fi
 
@@ -291,6 +270,23 @@ jobs:
             rm -f "$APK"
           fi
           echo "valid=$VALID" >> "$GITHUB_OUTPUT"
+
+      - name: Download apkeep and APKEditor
+        if: steps.compare.outputs.should_build == 'true' && steps.validate-game-cache.outputs.valid != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools
+          curl -fsSL --retry 3 --retry-all-errors \
+            https://github.com/EFForg/apkeep/releases/latest/download/apkeep-x86_64-unknown-linux-gnu -o tools/apkeep
+          chmod +x tools/apkeep
+
+          RELEASE=$(curl -fsSL --retry 3 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/REAndroid/APKEditor/releases/latest)
+          APKEDITOR_URL=$(jq -er 'first(.assets[] | select(.name | ascii_downcase | endswith(".jar")) | .browser_download_url)' <<< "$RELEASE")
+          curl -fsSL --retry 3 --retry-all-errors "$APKEDITOR_URL" -o tools/APKEditor.jar
 
       - name: Download & Merge Google Play Splits (upstream-compatible)
         if: steps.compare.outputs.should_build == 'true' && steps.validate-game-cache.outputs.valid != 'true'
@@ -379,307 +375,36 @@ jobs:
 
           ls -lh clean_game/gaku_merged.apk
 
-      - name: Restore Keystore
-        if: steps.compare.outputs.should_build == 'true'
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release.jks
-
-      - name: Build Localify RU APK, configure API defaults, and bundle Russian assets
+      - name: Download Russian translation pack
         if: steps.compare.outputs.should_build == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TRANS_URL: ${{ steps.check_upstreams.outputs.trans_url }}
-          TRANS_TAG: ${{ steps.check_upstreams.outputs.trans_tag }}
-          RU_API_URL: https://api.github.com/repos/HunterKrendel234/Gakumas-Translation-Data-RU/releases/latest
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors "$TRANS_URL" -o ru_trans.zip
+          unzip -tq ru_trans.zip
+
+      - name: Build Localify with the RU pack
+        if: steps.compare.outputs.should_build == 'true'
         shell: bash
         run: |
           set -euo pipefail
-
-          if [[ ! -d localify-source ]]; then
-            git clone --depth 1 https://git.chinosk6.cn/chinosk/gkms-local.git localify-source
-          fi
+          python3 localify-ru/prepare.py localify-source
           cd localify-source
-
-          curl -fSL --retry 3 --retry-delay 2 \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            "$TRANS_URL" -o ../ru_trans.zip
-          unzip -tq ../ru_trans.zip
-          rm -rf ../work_ru
-          mkdir -p ../work_ru
-          unzip -q ../ru_trans.zip -d ../work_ru
-
-          RU_LOCALIZATION_FILE="$(find ../work_ru -type f -path '*/local-files/localization.json' -print -quit)"
-          if [[ -z "$RU_LOCALIZATION_FILE" || ! -s "$RU_LOCALIZATION_FILE" ]]; then
-            echo "::error::Russian release archive has no non-empty local-files/localization.json"
-            find ../work_ru -maxdepth 4 -type f -print | head -n 100 || true
-            exit 1
-          fi
-          RU_ROOT="${RU_LOCALIZATION_FILE%/local-files/localization.json}"
-          RU_FILES="$RU_ROOT/local-files"
-          [[ -s "$RU_FILES/generic.json" || -d "$RU_FILES/genericTrans" ]] || {
-            echo "::error::Russian translation archive lacks generic.json and genericTrans/"
-            exit 1
-          }
-
-          TARGET_ASSET_DIR="app/src/main/assets/gakumas-local"
-          mkdir -p "$TARGET_ASSET_DIR"
-
-          rm -rf "$TARGET_ASSET_DIR/local-files"
-          mkdir -p "$TARGET_ASSET_DIR/local-files"
-          cp -a "$RU_FILES/." "$TARGET_ASSET_DIR/local-files/"
-
-          if [[ -s "$RU_ROOT/version.txt" ]]; then
-            cp "$RU_ROOT/version.txt" "$TARGET_ASSET_DIR/version.txt"
-          else
-            printf '%s\n' "$TRANS_TAG" > "$TARGET_ASSET_DIR/version.txt"
-          fi
-
-          if ! find "$TARGET_ASSET_DIR/local-files" -maxdepth 2 -type f \( -iname '*.otf' -o -iname '*.ttf' \) -print -quit | grep -q .; then
-            echo "::warning::No .otf/.ttf font was found in the latest RU translation pack."
-          fi
-
-          # Настройки по умолчанию для RU пакета, перевод интерфейса и ошибок GakumasHookMain.kt
-          python3 - <<'PYCONFIG'
-          import json
-          import re
-          from pathlib import Path
-
-          ru_api = "https://api.github.com/repos/HunterKrendel234/Gakumas-Translation-Data-RU/releases/latest"
-          root = Path.cwd()
-          target_assets = root / "app/src/main/assets/gakumas-local"
-
-          def set_bool_property(path: Path, key: str, value: bool, required: bool = True):
-              text = path.read_text(encoding="utf-8")
-              pattern = re.compile(rf"(\bvar\s+{re.escape(key)}\s*:\s*Boolean\s*=\s*)(true|false)\b")
-              updated, count = pattern.subn(lambda m: m.group(1) + ("true" if value else "false"), text)
-              if required and count != 1:
-                  raise SystemExit(f"Expected exactly one Boolean default for {key} in {path}, found {count}")
-              if count:
-                  path.write_text(updated, encoding="utf-8")
-                  print(f"Set {path}: {key}={str(value).lower()}")
-
-          # 1. Настройки игры и менеджера по умолчанию (lazyInit = true)
-          gakumas_models = list((root / "app/src/main/java").rglob("GakumasConfig.kt"))
-          if len(gakumas_models) != 1:
-              raise SystemExit(f"Expected one GakumasConfig.kt, found {len(gakumas_models)}")
-          gakumas_model = gakumas_models[0]
-          set_bool_property(gakumas_model, "lazyInit", True)
-          set_bool_property(gakumas_model, "replaceTexture", False)
-          set_bool_property(gakumas_model, "useMasterTrans", True)
-          set_bool_property(gakumas_model, "enabled", True, required=False)
-
-          program_models = list((root / "app/src/main/java").rglob("ProgramConfig.kt"))
-          if len(program_models) != 1:
-              raise SystemExit(f"Expected one ProgramConfig.kt, found {len(program_models)}")
-          program_model = program_models[0]
-          set_bool_property(program_model, "checkBuiltInAssets", False)
-          set_bool_property(program_model, "useRemoteAssets", False)
-          set_bool_property(program_model, "useAPIAssets", True)
-          set_bool_property(program_model, "useAPITextureAssets", False)
-          program_text = program_model.read_text(encoding="utf-8")
-          url_pattern = re.compile(r'(\bvar\s+useAPIAssetsURL\s*:\s*String\s*=\s*)"(?:[^"\\]|\\.)*"')
-          program_text, url_count = url_pattern.subn(lambda m: m.group(1) + json.dumps(ru_api), program_text)
-          if url_count != 1:
-              raise SystemExit(f"Expected exactly one useAPIAssetsURL default in {program_model}, found {url_count}")
-          program_model.write_text(program_text, encoding="utf-8")
-          print(f"Set {program_model}: useAPIAssetsURL={ru_api}")
-
-          values_dir = root / "app/src/main/res"
-          string_resources = list(values_dir.glob("values*/strings.xml"))
-          string_re = re.compile(r'(<string\s+name="default_assets_check_api"[^>]*>)(.*?)(</string>)', re.DOTALL)
-          total_replacements = 0
-          for path in string_resources:
-              text = path.read_text(encoding="utf-8")
-              updated, count = string_re.subn(lambda m: m.group(1) + ru_api + m.group(3), text)
-              if count:
-                  path.write_text(updated, encoding="utf-8")
-                  total_replacements += count
-                  print(f"Updated RU API fallback in {path}")
-          if total_replacements == 0:
-              raise SystemExit("No default_assets_check_api string resource was found to patch")
-
-          # 2. Читаем наш файл перевода localify-ru/strings.xml (или strings.xml в корне репо)
-          custom_strings_file = root.parent / "localify-ru" / "strings.xml"
-          if not custom_strings_file.is_file() and (root.parent / "strings.xml").is_file():
-              custom_strings_file = root.parent / "strings.xml"
-
-          ru_dict = {}
-          if custom_strings_file.is_file():
-              ru_xml = custom_strings_file.read_text(encoding="utf-8")
-              item_re = re.compile(r'(<string\s+name="([^"]+)"[^>]*>)(.*?)(</string>)', re.DOTALL)
-              ru_dict = {m.group(2): m.group(3) for m in item_re.finditer(ru_xml)}
-              ru_dict.pop("default_assets_check_api", None)
-
-              default_strings_path = values_dir / "values" / "strings.xml"
-              if default_strings_path.is_file() and ru_dict:
-                  orig_xml = default_strings_path.read_text(encoding="utf-8")
-                  replaced_keys = []
-                  def replace_str(m):
-                      key = m.group(2)
-                      if key in ru_dict and not key.startswith("hook_"):
-                          replaced_keys.append(key)
-                          return m.group(1) + ru_dict[key] + m.group(4)
-                      return m.group(0)
-
-                  patched_xml = item_re.sub(replace_str, orig_xml)
-                  default_strings_path.write_text(patched_xml, encoding="utf-8")
-                  ru_values_dir = values_dir / "values-ru"
-                  ru_values_dir.mkdir(parents=True, exist_ok=True)
-                  (ru_values_dir / "strings.xml").write_text(patched_xml, encoding="utf-8")
-                  print(f"Applied {len(replaced_keys)} Russian UI strings from {custom_strings_file}")
-          else:
-              print("No localify-ru/strings.xml found in repo, keeping original UI strings")
-
-          # 3. Подменяем ошибки и диалоги в GakumasHookMain.kt значениями из файла перевода
-          hook_files = list((root / "app/src/main/java").rglob("GakumasHookMain.kt"))
-          if not hook_files:
-              raise SystemExit("GakumasHookMain.kt not found")
-          hook_path = hook_files[0]
-          hook_text = hook_path.read_text(encoding="utf-8")
-
-          def get_hook_str(key: str, default: str) -> str:
-              val = ru_dict.get(key, default).strip()
-              return val.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
-
-          h_lib_loaded = get_hook_str("hook_lib_loaded", "Библиотека lib$nativeLibName.so загружена.")
-          h_lib_failed = get_hook_str("hook_lib_failed", "Не удалось загрузить библиотеку lib$nativeLibName.so.")
-          h_warn_title = get_hook_str("hook_warning_title", "Внимание")
-          h_ok_btn = get_hook_str("hook_ok_btn", "ОК")
-          h_exit_btn = get_hook_str("hook_exit_btn", "Выход")
-          h_mismatch_msg = get_hook_str(
-              "hook_version_mismatch_msg",
-              "Обнаружено несовпадение версий плагина!\\n"
-              "Встроенная в игру версия: $buildVersionName\\n"
-              "Версия приложения Localify: $readVersion\\n\\n"
-              "Это происходит, когда после выхода обновления вы установили только один из APK-файлов. "
-              "Пожалуйста, скачайте и установите поверх актуальные версии обоих файлов (игры и Gakumas Localify RU)."
-          )
-          h_err_info_title = get_hook_str("hook_error_info_title", "Подробности ошибки")
-          h_cfg_title = get_hook_str("hook_cfg_failed_title", "Ошибка чтения настроек")
-          h_cfg_msg = get_hook_str(
-              "hook_cfg_failed_msg",
-              "Не удалось загрузить настройки из плагина, будут использованы настройки по умолчанию.\\n"
-              "Возможно, вы не установили приложение Gakumas Localify RU отдельно или запретили игре запуск других приложений.\\n"
-              "Если приложение плагина не установлено - пожалуйста, скачайте и установите его.\\n"
-              "Если оно уже установлено, но вы видите эту ошибку - разрешите игре запуск других приложений в настройках системы."
-          )
-          h_info_btn = get_hook_str("hook_info_btn", "Инфо")
-          h_dl_btn = get_hook_str("hook_dl_btn", "Скачать")
-
-          hook_text = hook_text.replace('showToast("lib$nativeLibName.so loaded.")', f'showToast("{h_lib_loaded}")')
-          hook_text = hook_text.replace('showToast("Load native library lib$nativeLibName.so failed.")', f'showToast("{h_lib_failed}")')
-          hook_text = hook_text.replace('builder.setTitle("Warning")', f'builder.setTitle("{h_warn_title}")')
-          hook_text = hook_text.replace('builder.setPositiveButton("OK")', f'builder.setPositiveButton("{h_ok_btn}")')
-          hook_text = hook_text.replace('builder.setNegativeButton("Exit")', f'builder.setNegativeButton("{h_exit_btn}")')
-          hook_text = hook_text.replace('infoBuilder.setTitle("Error Info")', f'infoBuilder.setTitle("{h_err_info_title}")')
-          hook_text = hook_text.replace('"title" to "Get Config Failed"', f'"title" to "{h_cfg_title}"')
-          hook_text = hook_text.replace('"infoButton" to "Info"', f'"infoButton" to "{h_info_btn}"')
-          hook_text = hook_text.replace('"dlButton" to "Download"', f'"dlButton" to "{h_dl_btn}"')
-          hook_text = hook_text.replace('"okButton" to "OK"', f'"okButton" to "{h_ok_btn}"')
-
-          # Замена текста ошибки несовпадения версий в checkPluginVersion
-          mismatch_re = re.compile(r'else\s*->\s*"[^"]*\$buildVersionName[^"]*\$readVersion[^"]*"')
-          hook_text, m_cnt = mismatch_re.subn(lambda _: f'else -> "{h_mismatch_msg}"', hook_text)
-
-          # Замена многострочного текста ошибки чтения конфига в showGetConfigFailed
-          cfg_msg_re = re.compile(
-              r'"message"\s*to\s*"Configuration loading failed[\s\S]*?launch other applications\."\s*,',
-              re.MULTILINE
-          )
-          hook_text, c_cnt = cfg_msg_re.subn(lambda _: f'"message" to "{h_cfg_msg}",', hook_text)
-
-          if m_cnt == 0 or c_cnt == 0:
-              raise SystemExit(f"Failed to patch GakumasHookMain.kt error dialogs (mismatch={m_cnt}, cfg_failed={c_cnt})")
-
-          hook_path.write_text(hook_text, encoding="utf-8")
-          print(f"Successfully patched all English errors in GakumasHookMain.kt (mismatch={m_cnt}, cfg_failed={c_cnt})")
-
-          # 4. Патчим localizationConfig.json в ассетах (если присутствует)
-          config_candidates = list((root / "app/src/main/assets").rglob("localizationConfig.json"))
-          for path in config_candidates:
-              try:
-                  config = json.loads(path.read_text(encoding="utf-8"))
-              except Exception as exc:
-                  raise SystemExit(f"Invalid JSON in {path}: {exc}")
-              config["enabled"] = True
-              config["lazyInit"] = True
-              config["replaceTexture"] = False
-              config["useMasterTrans"] = True
-              path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-              print(f"Updated game config asset: {path}")
-
-          # 5. Финальная валидация перед компиляцией
-          current = program_model.read_text(encoding="utf-8")
-          if "useAPIAssets: Boolean = true" not in current or ru_api not in current:
-              raise SystemExit("ProgramConfig API defaults did not survive source patch")
-          cfg = gakumas_model.read_text(encoding="utf-8")
-          if not re.search(r"var\s+lazyInit\s*:\s*Boolean\s*=\s*true", cfg):
-              raise SystemExit("Fast Initialization/lazyInit is not enabled by default")
-          if not re.search(r"var\s+replaceTexture\s*:\s*Boolean\s*=\s*false", cfg):
-              raise SystemExit("Replace Texture is not disabled by default")
-          if not re.search(r"var\s+useMasterTrans\s*:\s*Boolean\s*=\s*true", cfg):
-              raise SystemExit("MasterDB localization is not enabled by default")
-          for required in ("localization.json",):
-              p = target_assets / "local-files" / required
-              if not p.is_file() or p.stat().st_size == 0:
-                  raise SystemExit(f"Missing/empty bundled Russian file: {p}")
-          if not (target_assets / "local-files" / "generic.json").is_file() and not (target_assets / "local-files" / "genericTrans").is_dir():
-              raise SystemExit("No generic translation data was bundled")
-          version = target_assets / "version.txt"
-          if not version.is_file() or not version.read_text(encoding="utf-8").strip():
-              raise SystemExit("Bundled version.txt is missing/empty")
-          print("Verified RU assets and Localify defaults:")
-          print(f"  translation version: {version.read_text(encoding='utf-8').strip()}")
-          print(f"  bundled files: {sum(1 for p in (target_assets / 'local-files').rglob('*') if p.is_file())}")
-          PYCONFIG
-
           chmod +x gradlew
           ./gradlew assembleRelease
 
-          BUILT_APK="$(find app/build/outputs/apk -type f -name '*release*.apk' -print -quit)"
-          if [[ -z "$BUILT_APK" || ! -s "$BUILT_APK" ]]; then
-            BUILT_APK="$(find . -type f -name '*release*.apk' -not -path './.gradle/*' -print -quit)"
-          fi
-          if [[ -z "$BUILT_APK" || ! -s "$BUILT_APK" ]]; then
-            echo "::error::Could not find the compiled Localify release APK"
-            find . -type f -name '*.apk' -print || true
-            exit 1
-          fi
-          echo "Built Localify APK: $BUILT_APK"
+          cp app/build/outputs/apk/release/app-release.apk ../Gakumas-Localify-RU-unsigned.apk
 
-          unzip -Z1 "$BUILT_APK" | grep -Fxq 'assets/gakumas-local/local-files/localization.json' || {
-            echo "::error::Built Localify APK has no bundled localization.json"
-            exit 1
-          }
-          unzip -Z1 "$BUILT_APK" | grep -Fxq 'assets/gakumas-local/version.txt' || {
-            echo "::error::Built Localify APK has no bundled translation version.txt"
-            exit 1
-          }
-          unzip -p "$BUILT_APK" assets/gakumas-local/version.txt | grep -q . || {
-            echo "::error::Bundled translation version.txt is empty"
-            exit 1
-          }
-          python3 - "$BUILT_APK" "$RU_API_URL" <<'PYAPKVERIFY'
-          import sys, zipfile, json
-          apk_path, expected_url = sys.argv[1], sys.argv[2]
-          with zipfile.ZipFile(apk_path) as apk:
-              dex_names = [n for n in apk.namelist() if n.endswith('.dex')]
-              if not any(expected_url.encode('utf-8') in apk.read(n) for n in dex_names):
-                  raise SystemExit('::error::Russian releases/latest URL is missing from compiled DEX files')
-              config_path = 'assets/gakumas-local/localizationConfig.json'
-              if config_path in apk.namelist():
-                  config = json.loads(apk.read(config_path).decode('utf-8'))
-                  required = {'enabled': True, 'lazyInit': True, 'replaceTexture': False, 'useMasterTrans': True}
-                  wrong = {k: (config.get(k), v) for k, v in required.items() if config.get(k) != v}
-                  if wrong:
-                      raise SystemExit(f'::error::Packaged localizationConfig.json has incorrect settings: {wrong}')
-              print(f'Verified compiled RU API URL and packaged Localify settings in {apk_path}')
-          PYAPKVERIFY
-          cp "$BUILT_APK" ../Gakumas-Localify-RU-unsigned.apk
-          cd ..
-
+      - name: Sign Localify and verify the bundled RU translation
+        if: steps.compare.outputs.should_build == 'true'
+        env:
+          TRANS_TAG: ${{ steps.check_upstreams.outputs.trans_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release.jks
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          "$BUILD_TOOLS/zipalign" -p -f 4 Gakumas-Localify-RU-unsigned.apk Gakumas-Localify-RU-aligned.apk
+          "$BUILD_TOOLS/zipalign" -P 16 -f 4 Gakumas-Localify-RU-unsigned.apk Gakumas-Localify-RU-aligned.apk
           "$BUILD_TOOLS/apksigner" sign \
             --ks release.jks \
             --ks-pass "pass:${{ secrets.KS_PASS }}" \
@@ -689,7 +414,18 @@ jobs:
             Gakumas-Localify-RU-aligned.apk
           "$BUILD_TOOLS/apksigner" verify --verbose Gakumas-Localify-RU.apk
           "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 Gakumas-Localify-RU.apk
-          ls -lh Gakumas-Localify-RU.apk
+          python3 -B localify-ru/verify.py Gakumas-Localify-RU.apk ru_trans.zip "$TRANS_TAG"
+
+      - name: Download LSPatch
+        if: steps.compare.outputs.should_build == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools
+          LSPATCH_URL="https://github.com/JingMatrix/LSPatch/releases/download/v1.2/lspatch-v1.2-487-release.jar"
+          curl -fsSL --retry 3 --retry-all-errors "$LSPATCH_URL" -o tools/lspatch.jar
+          echo "d238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92bd9c5da2165  tools/lspatch.jar" | sha256sum -c -
+          java -jar tools/lspatch.jar --help 2>&1 | grep -- '--extract-libs'
 
       - name: Patch Game APK with LSPatch (publish its output unchanged)
         if: steps.compare.outputs.should_build == 'true'
@@ -801,7 +537,8 @@ jobs:
 
             #### Установка с нуля (первый раз):
             1. Установите **`Gakumas-Localify-RU.apk`** для управления настройками Localify и обновления русского пакета через API.
-            2. Установите **`Gakumas-RU-${{ steps.gplay.outputs.game_ver }}.apk`**. Русский пакет перевода уже встроен по умолчанию.
+            2. Установите **`Gakumas-RU-${{ steps.gplay.outputs.game_ver }}.apk`**.
+            3. Запустите игру через Localify. При первом запуске встроенный русский перевод установится без отдельного скачивания.
 
           files: |
             Gakumas-RU-${{ steps.gplay.outputs.game_ver }}.apk
