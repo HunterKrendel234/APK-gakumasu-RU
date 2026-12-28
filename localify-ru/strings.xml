@@ -4,12 +4,16 @@
     <string name="enable_plugin">Включить плагин (нужен перезапуск игры)</string>
     <string name="replace_font">Заменять шрифт</string>
     <string name="replace_texture">Заменять текстуры</string>
+    <string name="exchangeCardBadges">Метки карт в обменнике и инвентаре</string>
+    <string name="produceBgmPicker">Выбор музыки для продюсирования</string>
     <string name="bubbleSubtitles">Субтитры в облачках</string>
     <string name="bubbleHome">Главный экран</string>
     <string name="bubbleDearness">Экран близости</string>
     <string name="bubbleCostume">Выбор костюма</string>
-    <string name="bubbleSchedule">Расписание (при нажатии на айдола)</string>
+    <string name="bubbleSchedule">Расписание</string>
     <string name="bubbleLogin">Бонус за вход</string>
+    <string name="bubbleAllScenes">Все сцены</string>
+    <string name="bubbleSelected">Включено %1$d из %2$d</string>
     <string name="lazy_init">Быстрый запуск (отложенная загрузка)</string>
     <string name="enable_free_camera">Включить свободную камеру</string>
     <string name="start_game">Запустить игру / Применить настройки</string>
@@ -52,7 +56,8 @@
     <string name="pendulumrange">Амплитуда маятника (Pendulum Range)</string>
     <string name="average">Сглаживание (Average)</string>
     <string name="rootweight">Вес основания (Root Weight)</string>
-    <string name="uselimit_0_1">Множитель лимита (0 - безлимит)</string>
+    <string name="uselimit_0_1">Ограничить амплитуду колебаний</string>
+    <string name="swing_limit_hint">Отключите настройку, чтобы снять ограничение. Множитель 1 сохраняет исходную амплитуду.</string>
     <string name="usearmcorrection">Коррекция при движении рук</string>
     <string name="isdirty">Принудительное обновление (IsDirty)</string>
     <string name="usescale">Изменять размер груди</string>
@@ -106,10 +111,10 @@
     <string name="check_resource_from_api">Обновлять перевод через API</string>
     <string name="api_addr">Адрес API (GitHub Latest Release API)</string>
     <string name="check_update">Проверить</string>
-    <string name="translation_resource_update">Обновление перевода</string>
-    <string name="check_texture_resource_from_api">Обновлять текстуры через API</string>
+    <string name="translation_resource_update">Перевод текста</string>
+    <string name="check_texture_resource_from_api">Проверять основные текстуры при запуске</string>
     <string name="texture_api_addr">Адрес API текстур (GitHub Latest Release API)</string>
-    <string name="texture_resource_update">Обновление текстур</string>
+    <string name="texture_resource_update">Основные текстуры</string>
     <string name="installed_texture_resource_version">Установленные текстуры — %1$s</string>
     <string name="texture_repair_hint">Скачайте текстуры ещё раз из этого источника. Полностью закройте игру и запустите её через Localify.</string>
     <string name="trans_bundled">Встроенный перевод — %1$s</string>
@@ -118,7 +123,45 @@
     <string name="trans_latest">Установлена последняя версия (%1$s)</string>
     <string name="trans_repair">Скачать заново</string>
     <string name="trans_repair_hint">Если текст пропал или отображается на разных языках, скачайте перевод заново из этого источника. Полностью закройте игру и запустите её через Localify.</string>
-    <string name="trans_checking">Проверка…</string>
+    <string name="trans_checking">Проверка ресурсов…</string>
+    <string name="resources_text">Перевод текста</string>
+    <string name="resources_base">Основные текстуры</string>
+    <string name="comic_title">Текстуры комиксов</string>
+    <string name="resources_installed">Установлено</string>
+    <string name="resources_downloaded">Скачано %1$s</string>
+    <string name="resources_off">Выкл.</string>
+    <string name="resources_missing">Не установлено</string>
+    <string name="resources_migrated">Комиксы без номера версии</string>
+    <string name="resources_check">Обновлять при запуске</string>
+    <string name="resources_link">Источник</string>
+    <string name="resources_default">Вернуть адрес по умолчанию</string>
+    <string name="resources_enable">Включить комиксы</string>
+    <string name="resources_comic_hint">Может увеличиться расход памяти и снизиться FPS.</string>
+    <string name="resources_api_badge">Обновления через API</string>
+    <string name="resources_zip_badge">Загрузка ZIP</string>
+    <string name="resources_cache">Удалять ZIP после установки</string>
+    <string name="resources_manual">ZIP · Только ручная загрузка. Отображается имя файла.</string>
+    <string name="resources_detect">Определить и скачать</string>
+    <string name="resources_identify">При первом нажатии скачается ZIP или появятся сведения о версии из API.</string>
+    <string name="resources_mismatch">Версия в ZIP отличается от версии в API. Установленные файлы сохранены.</string>
+    <string name="resources_https">Укажите адрес обновлений, который начинается с https://</string>
+    <string name="resources_network">Не удалось проверить версию. Проверьте подключение и адрес обновлений.</string>
+    <string name="resources_invalid">По этому адресу нет подходящей версии или ZIP-архива.</string>
+    <string name="resources_space">Недостаточно свободного места.</string>
+    <string name="resources_download_failed">Ошибка загрузки. Проверьте подключение и свободное место.</string>
+    <string name="resources_install_failed">Ошибка установки. Проверьте архив и права доступа к папке.</string>
+    <string name="resources_text_hint">Если перевод отсутствует или устарел, игра установит встроенную версию. Чтобы применить скачанный перевод, полностью закройте игру и запустите её через Localify.</string>
+    <string name="resources_clear_text">Удалить локальный перевод и шрифт</string>
+    <string name="resources_repair">Восстановление ресурсов</string>
+    <string name="resources_repair_hint">Восстановление выполнится один раз при следующем запуске игры. Установка ожидающих пакетов перевода отменится. Автообновления, замена текстур и комиксы отключатся.</string>
+    <string name="resources_clear_warning">Сначала сделайте резервную копию. Шрифт и локальный перевод будут удалены вместе с вашими файлами в папках перевода. Текстуры и комиксы сохранятся. Встроенный перевод вернётся при следующем обычном запуске игры.</string>
+    <string name="resources_restore_warning">Установить перевод из APK плагина, даже если в игре уже есть более новая версия?</string>
+    <string name="resources_repair_pending">Чтобы возобновить обновления перевода, отмените восстановление в настройках отладки.</string>
+    <string name="resources_enabled_hint">Для управления текстурами и комиксами включите замену текстур в основных настройках.</string>
+    <string name="resources_unknown">Не распознано</string>
+    <string name="resources_empty">Адрес не указан</string>
+    <string name="cancel_download">Отменить загрузку</string>
+    <string name="plugin_version">Версия плагина</string>
 
     <string name="game_patch">Патч игры</string>
     <string name="patch_mode">Режим патча</string>
@@ -138,7 +181,6 @@
 
     <string name="about_contributors_asset_file">about_contributors_en.json</string>
     <string name="default_assets_check_api">https://api.github.com/repos/HunterKrendel234/Gakumas-Translation-Data-RU/releases/latest</string>
-    <string name="default_texture_assets_check_api">https://texture.gakumas.cn/api/gkms_texture_data</string>
 
     <!-- Перевод внутриигровых ошибок из GakumasHookMain.kt -->
     <string name="hook_lib_loaded">Библиотека lib$nativeLibName.so загружена.</string>
